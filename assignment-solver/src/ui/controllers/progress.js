@@ -23,29 +23,14 @@ export function createProgressController({ elements, logger = null }) {
         elements.statusText.textContent = message;
       }
       if (elements.statusBar) {
-        // Update status bar styling based on type
-        const dot = elements.statusBar.querySelector(".status-dot");
-
         if (type === "error") {
           elements.statusBar.classList.add("error");
           elements.statusBar.classList.remove("loading");
-          if (dot) {
-            dot.style.background = "var(--accent-error)";
-            dot.style.boxShadow = "0 0 8px var(--accent-error)";
-          }
         } else if (type === "loading") {
           elements.statusBar.classList.add("loading");
           elements.statusBar.classList.remove("error");
-          if (dot) {
-            dot.style.background = "var(--accent-warning)";
-            dot.style.boxShadow = "0 0 8px var(--accent-warning)";
-          }
         } else {
           elements.statusBar.classList.remove("error", "loading");
-          if (dot) {
-            dot.style.background = "var(--accent-success)";
-            dot.style.boxShadow = "0 0 8px var(--accent-success)";
-          }
         }
       }
     },
@@ -101,7 +86,8 @@ export function createProgressController({ elements, logger = null }) {
         elements.progressCount.style.display = "block";
       }
       if (elements.progressFill) {
-        elements.progressFill.style.width = `${(current / total) * 100}%`;
+        const ratio = total > 0 ? Math.min(Math.max(current / total, 0), 1) : 0;
+        elements.progressFill.style.transform = `scaleX(${ratio})`;
         elements.progressFill.classList.remove("animate-pulse");
       }
     },
@@ -114,7 +100,7 @@ export function createProgressController({ elements, logger = null }) {
         elements.progressCount.style.display = "none";
       }
       if (elements.progressFill) {
-        elements.progressFill.style.width = "100%";
+        elements.progressFill.style.transform = "scaleX(1)";
         elements.progressFill.classList.add("animate-pulse");
       }
     },
@@ -130,7 +116,7 @@ export function createProgressController({ elements, logger = null }) {
       }
       if (elements.progressFill) {
         elements.progressFill.classList.remove("animate-pulse");
-        elements.progressFill.style.width = "0%";
+        elements.progressFill.style.transform = "scaleX(0)";
       }
     },
 

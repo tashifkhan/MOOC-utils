@@ -7,13 +7,16 @@ import { MESSAGE_TYPES, sendMessageWithRetry } from "../core/messages.js";
 import { createRuntimeAdapter } from "../platform/runtime.js";
 import { createStorageAdapter } from "../platform/storage.js";
 import { createStorageService } from "../services/storage/index.js";
-import { createGeminiService } from "../services/gemini/index.js";
+import { createCatalogService } from "../services/catalog/index.js";
+import { createAIService } from "../services/ai/index.js";
+import { createFetchTransport } from "../services/ai/transport.js";
 import { getElements } from "./elements.js";
 import { createStateManager } from "./state.js";
 import { createProgressController } from "./controllers/progress.js";
 import { createSettingsController } from "./controllers/settings.js";
 import { createSolveController } from "./controllers/solve.js";
 import { createDetectionController } from "./controllers/detection.js";
+import { createThemeController } from "./controllers/theme.js";
 
 /**
  * Wait for background script to be ready
@@ -64,19 +67,32 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Initialize services
   const storage = createStorageService({ storage: storageAdapter, logger });
-  const gemini = createGeminiService({ runtime: runtimeAdapter, logger });
+  const catalogService = createCatalogService({
+    storage,
+    logger,
+  });
+  const ai = createAIService({
+    catalogService,
+    transport: createFetchTransport({ logger }),
+    logger,
+  });
 
   // Initialize state
   const state = createStateManager();
 
   // Initialize controllers
   const progress = createProgressController({ elements, logger });
-  const settings = createSettingsController({ elements, storage, logger });
+  const settings = createSettingsController({
+    elements,
+    storage,
+    catalogService,
+    logger,
+  });
   const solve = createSolveController({
     elements,
     state,
     storage,
-    gemini,
+    ai,
     runtime: runtimeAdapter,
     progress,
     settings,
@@ -87,12 +103,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     runtime: runtimeAdapter,
     logger,
   });
+  const theme = createThemeController({ elements, logger });
+  theme.init();
 
-  // Load API key on startup
-  const apiKey = await storage.getApiKey();
-  if (apiKey && elements.apiKeyInput) {
-    elements.apiKeyInput.value = apiKey;
-  }
+  // Warm the models.dev catalog in the background so the settings modal
+  // opens quickly on first use.
+  catalogService.getCatalog().catch(() => {
+    // The settings controller surfaces catalog errors with a retry action.
+  });
 
   // Wait for background script to be ready (important for Firefox)
   await waitForBackgroundReady(runtimeAdapter, logger);

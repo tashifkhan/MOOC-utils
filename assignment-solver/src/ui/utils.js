@@ -20,9 +20,9 @@ export function escapeHtml(text) {
  */
 export function formatQuestionType(type) {
   const map = {
-    single_choice: "MCQ",
-    multi_choice: "MSQ",
-    fill_blank: "Fill",
+    single_choice: "Single choice",
+    multi_choice: "Multi select",
+    fill_blank: "Fill in blank",
   };
-  return map[type] || type;
+  return map[type] || "Question";
 }

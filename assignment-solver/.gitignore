@@ -48,3 +48,6 @@ Thumbs.db
 # Backup files
 *.backup
 content.js.backup
+
+# Hallmark design records
+.hallmark/
