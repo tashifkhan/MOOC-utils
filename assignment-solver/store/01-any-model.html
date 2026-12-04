@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-skin="studio" data-color="teal" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Solve NPTEL assignments with any model.</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../public/tokens.css" />
+    <style>
+      html[data-theme="light"] { color-scheme: light; }
+      html[data-theme="dark"] { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+        background: var(--color-paper);
+        color: var(--color-ink);
+        font-family: var(--font-body);
+        -webkit-font-smoothing: antialiased;
+      }
+      .stage {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        align-items: center;
+        gap: 72px;
+        width: 100%;
+        height: 100%;
+        padding: 48px 64px 40px 64px;
+      }
+      .copy { max-width: 620px; }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 42px;
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--color-ink);
+      }
+      .brand img { width: 32px; height: 32px; image-rendering: pixelated; border-radius: 8px; background: var(--color-paper-2); outline: 1px solid var(--color-rule); outline-offset: -1px; }
+      .rule { width: 40px; height: 4px; background: var(--color-accent); margin-bottom: 24px; }
+      h1 {
+        margin: 0 0 22px;
+        max-width: 600px;
+        font-family: var(--font-display);
+        font-size: 58px;
+        font-weight: 600;
+        line-height: 1.02;
+        letter-spacing: -0.035em;
+        color: var(--color-ink);
+        text-wrap: balance;
+      }
+      p.lede {
+        margin: 0 0 26px;
+        max-width: 500px;
+        font-size: 19px;
+        line-height: 1.5;
+        color: var(--color-ink-2);
+      }
+      ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+      li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.45; color: var(--color-ink-2); }
+      li svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; color: var(--color-accent); }
+      .foot { margin-top: 34px; color: var(--color-muted); font-size: 13px; }
+      .panel {
+        justify-self: end;
+        width: 340px;
+        height: 711px;
+        border: 1px solid var(--color-rule);
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 30px 60px -30px rgba(0,0,0,0.35);
+        background: var(--color-paper-2);
+      }
+      .panel img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    </style>
+  </head>
+  <body>
+    <main class="stage">
+      <section class="copy">
+        <div class="brand"><img src="../public/logo.png" alt="" />Assignment solver</div>
+        <div class="rule"></div>
+        <h1>Solve NPTEL assignments with any model.</h1>
+        <p class="lede">The Chrome side panel reads the assignment, asks your provider, and fills the answers. Review everything before you submit.</p>
+        <ul>          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>OpenAI, Gemini, Claude, DeepSeek, and 300+ providers</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Keys stay in your browser</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Auto-fill, then review or submit</span></li></ul>
+        <div class="foot">Chrome side panel. Live models.dev catalog.</div>
+      </section>
+      <figure class="panel"><img src="raw/studio-teal-results.png" alt="Assignment solver side panel" /></figure>
+    </main>
+  </body>
+</html>
