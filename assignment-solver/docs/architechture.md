@@ -1,6 +1,8 @@
 # NPTEL Assignment Solver - Architecture
 
-A modular browser extension for solving NPTEL assignments with AI-powered hints using dependency injection. Supports both Chrome and Firefox.
+A modular browser extension for solving NPTEL assignments with dependency injection. Supports both Chrome and Firefox.
+
+> **Provider update:** the extension is no longer Gemini-only. Providers and models are fetched live from [models.dev](https://models.dev), and requests go through protocol adapters (`gemini`, `openai`, `anthropic`, `cohere`, `azure`). See `README.md` and `src/services/ai/` for the current architecture. Sections below that mention a dedicated Gemini service describe the old design.
 
 ## Architecture Overview
 
@@ -24,11 +26,17 @@ assignment-solver/
 │   │
 │   ├── services/                  # Business logic layer
 │   │   ├── storage/
-│   │   │   └── index.js           # Storage service factory
-│   │   └── gemini/
-│   │       ├── index.js           # Gemini service factory
-│   │       ├── schema.js          # API schema definition
-│   │       └── parser.js          # Response parsing
+│   │   │   └── index.js           # Keys, endpoints, catalog cache, prefs
+│   │   ├── catalog/
+│   │   │   └── index.js           # models.dev fetch/normalize/cache
+│   │   └── ai/
+│   │       ├── index.js           # Generic provider service
+│   │       ├── endpoints.js       # Protocol + base URL registry
+│   │       ├── prompts.js         # Provider-agnostic prompts
+│   │       ├── schema.js          # JSON schemas
+│   │       ├── parser.js          # Tolerant JSON parser
+│   │       ├── transport.js       # Fetch transport
+│   │       └── adapters/          # gemini, openai, anthropic, cohere, azure
 │   │
 │   ├── background/                # Background service worker
 │   │   ├── index.js               # Entry point with DI setup
@@ -36,8 +44,7 @@ assignment-solver/
 │   │   ├── screenshot.js          # Screenshot service factory
 │   │   └── handlers/
 │   │       ├── extraction.js      # EXTRACT_HTML handler
-│   │       ├── gemini.js          # GEMINI_REQUEST handler
-│   │       ├── screenshot.js      # CAPTURE_FULL_PAGE handler
+│   │   │       ├── screenshot.js      # CAPTURE_FULL_PAGE handler
 │   │       └── answers.js         # APPLY_ANSWERS, SUBMIT handler
 │   │
 │   ├── content/                   # Content script (modular)
@@ -53,7 +60,8 @@ assignment-solver/
 │       ├── utils.js               # UI utilities
 │       └── controllers/
 │           ├── solve.js           # Main solve flow controller
-│           ├── settings.js        # Settings modal controller
+│           ├── settings.js        # Provider/model/settings controller
+│           ├── detection.js       # Assignment detection controller
 │           └── progress.js        # Progress display controller
 │
 ├── public/                        # Static assets
@@ -82,9 +90,11 @@ export function createStorageService({ storage, logger = null }) {
   const log = logger?.log || (() => {});
 
   return {
-    async saveApiKey(key) {
-      log("Saving API key");
-      return storage.set({ geminiApiKey: key });
+    async saveApiKey(providerId, key) {
+      const keys = await this.getProviderKeys();
+      if (key) keys[providerId] = key;
+      else delete keys[providerId];
+      return storage.set({ providerApiKeys: keys });
     },
     // ... more methods
   };
@@ -152,19 +162,24 @@ Extractor.extractPageHTML()
 Returns page data
 ```
 
-### 2. Background ↔ Gemini API
+### 2. Side panel ↔ provider API
 
 ```
-Background receives GEMINI_REQUEST
+SolveController resolves provider, model, key, and endpoint from settings
   ↓
-GeminiHandler calls GeminiService.directAPICall()
+AIService.extract() / solve()
   ↓
-Fetch to Gemini API endpoint
+CatalogService supplies model capabilities (vision, reasoning, schema)
   ↓
-Parse response with Parser
+Protocol adapter builds the request (Gemini, OpenAI, Anthropic, ...)
   ↓
-Return to side panel
+Transport.fetch()
+  ↓
+Adapter.parse() + tolerant JSON parser
 ```
+
+The background worker no longer proxies AI calls. It handles page extraction,
+screenshots, answer application, and relaying debug messages.
 
 ## Build System
 
@@ -209,7 +224,8 @@ bun run dev:firefox
 ### Background (ES Modules)
 ```javascript
 import { createLogger } from "../core/logger.js";
-import { createGeminiService } from "../services/gemini/index.js";
+import { createAIService } from "../services/ai/index.js";
+import { createCatalogService } from "../services/catalog/index.js";
 ```
 
 ### Side Panel (ES Modules)
@@ -232,7 +248,7 @@ import { createApplicator } from "./applicator.js";
 2. Load in Chrome: `chrome://extensions` → Load unpacked → Select `dist/chrome/`
 3. Navigate to an NPTEL assignment page
 4. Click the extension icon
-5. Set your Gemini API key in settings
+5. Choose a provider and set its API key in settings
 6. Click "Solve Assignment"
 
 ### Firefox
@@ -240,7 +256,7 @@ import { createApplicator } from "./applicator.js";
 2. Load in Firefox: `about:debugging` → Load Temporary Add-on → Select `dist/firefox/manifest.json`
 3. Navigate to an NPTEL assignment page
 4. Click the extension icon
-5. Set your Gemini API key in settings
+5. Choose a provider and set its API key in settings
 6. Click "Solve Assignment"
 
 ## Development Workflow
@@ -281,7 +297,11 @@ await service.saveApiKey("test-key");
 | `src/core/messages.js` | Message type constants and helpers |
 | `src/platform/browser.js` | webextension-polyfill wrapper |
 | `src/platform/panel.js` | Cross-browser panel abstraction |
-| `src/services/gemini/schema.js` | Gemini API response schema |
+| `src/services/catalog/index.js` | models.dev catalog fetch, normalization, and cache |
+| `src/services/ai/index.js` | Generic AI service for every provider |
+| `src/services/ai/adapters/` | Protocol adapters (Gemini, OpenAI, Anthropic, Cohere, Azure) |
+| `src/services/ai/endpoints.js` | Protocol inference and base URL registry |
+| `src/services/ai/schema.js` | JSON schemas for extraction and solving |
 | `src/background/index.js` | Background DI container and initialization |
 | `src/ui/index.js` | Side panel DI container and initialization |
 | `src/content/index.js` | Content script entry point |
@@ -303,7 +323,7 @@ await service.saveApiKey("test-key");
 
 - `background.js` → `src/background/` (split into router, handlers, services)
 - `sidepanel.js` → `src/ui/controllers/solve.js` + `src/ui/index.js`
-- `gemini.js` → `src/services/gemini/`
+- `gemini.js` → `src/services/ai/` (provider-agnostic)
 - `storage.js` → `src/services/storage/`
 - `content.js` → `src/content/` (modularized with ES modules)
 - `manifest.json` → `manifest.config.js` (dynamic generation)

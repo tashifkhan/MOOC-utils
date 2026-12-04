@@ -1,5 +1,8 @@
 # Data Flow Diagram
 
+> **Provider update:** this document predates the multi-provider system. Provider and model selection is now data-driven from models.dev, and AI calls go through `src/services/ai/` adapters. See `README.md` and `docs/architechture.md` for the current flow.
+
+
 ## Architecture Layers
 
 ```

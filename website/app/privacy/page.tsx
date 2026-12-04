@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     "Privacy policy for MOOC Utils tools including the Assignment Solver browser extension. Learn what data is collected, how it is used, and with whom it is shared.",
 };
 
-const LAST_UPDATED = "March 6, 2026";
+const LAST_UPDATED = "December 1, 2026";
 
 function Section({
   icon: Icon,
@@ -88,8 +88,8 @@ export default function PrivacyPage() {
         <Section icon={Database} title="Data We Collect">
           <p>
             The Assignment Solver extension collects only the minimum data required
-            to answer assignment questions using Google&apos;s Gemini AI. No account is
-            created and no data is collected by MOOC Utils servers.
+            to answer assignment questions using the AI provider you choose. No
+            account is created and no data is collected by MOOC Utils servers.
           </p>
 
           <div className="rounded-xl border border-border/60 bg-card overflow-hidden mt-4">
@@ -100,24 +100,24 @@ export default function PrivacyPage() {
             </div>
             <div className="px-4 divide-y divide-border/40">
               <DataRow
-                label="Gemini API Key"
-                value="Entered manually by you. Stored in browser.storage.local on your device only. Never sent to MOOC Utils."
+                label="Provider API Keys"
+                value="Entered manually by you, one per provider. Stored in browser.storage.local on your device only. Never sent to MOOC Utils."
               />
               <DataRow
                 label="Assignment HTML"
-                value="The raw HTML of the assignment question container on the NPTEL/SWAYAM page you are viewing. Sent to Google Gemini to generate answers."
+                value="The raw HTML of the assignment question container on the NPTEL/SWAYAM page you are viewing. Sent to the provider you selected to generate answers."
               />
               <DataRow
                 label="Page Screenshots"
-                value="Up to 8 JPEG screenshots (60% quality) taken by scrolling through the assignment page. Sent to Google Gemini alongside the HTML."
+                value="Up to 8 JPEG screenshots (60% quality) taken by scrolling through the assignment page. Sent to the provider you selected alongside the HTML."
               />
               <DataRow
                 label="Page URL & Title"
-                value="The URL and document title of the assignment page. Sent to Google Gemini as context. Never logged or stored by MOOC Utils."
+                value="The URL and document title of the assignment page. Sent to the provider you selected as context. Never logged or stored by MOOC Utils."
               />
               <DataRow
-                label="Model Preferences"
-                value="Your selected Gemini model name and reasoning level. Stored in browser.storage.local on your device only."
+                label="Provider & Model Preferences"
+                value="Your selected providers, models, reasoning levels, endpoints and theme. Stored in browser.storage.local or localStorage on your device only."
               />
             </div>
           </div>
@@ -138,16 +138,16 @@ export default function PrivacyPage() {
           </p>
           <ul className="list-disc list-inside space-y-2 pl-1">
             <li>
-              Assignment HTML and screenshots are sent to Google Gemini to extract
-              question structures and produce answers with reasoning.
+              Assignment HTML and screenshots are sent to the AI provider you chose
+              to extract question structures and produce answers with reasoning.
             </li>
             <li>
-              Your Gemini API key authenticates these requests directly to Google on
-              your behalf.
+              Your provider API key authenticates these requests directly to that
+              provider on your behalf.
             </li>
             <li>
-              Model preferences determine which Gemini model variant handles your
-              request.
+              Provider and model preferences determine which endpoint and model
+              handle your request.
             </li>
           </ul>
           <p>
@@ -160,37 +160,29 @@ export default function PrivacyPage() {
         {/* 3. Data Sharing */}
         <Section icon={Share2} title="Data Sharing & Third Parties">
           <p>
-            The only third party that receives any data is{" "}
-            <strong className="text-foreground">Google LLC</strong> through the
-            Gemini API endpoint{" "}
-            <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono">
-              generativelanguage.googleapis.com
-            </code>
-            . This transfer is necessary for the core AI feature to function.
-          </p>
-          <p>
-            Google&apos;s handling of data submitted to the Gemini API is governed by
-            the{" "}
+            The third party that receives data is the AI provider you select in
+            the extension settings. Providers include OpenAI, Google, Anthropic,
+            DeepSeek, Groq, Mistral, xAI, OpenRouter, and other endpoints listed on{" "}
             <a
-              href="https://ai.google.dev/gemini-api/terms"
+              href="https://models.dev"
               target="_blank"
               rel="noopener noreferrer"
               className="text-foreground underline underline-offset-4 hover:text-primary transition-colors"
             >
-              Google Gemini API Terms of Service
-            </a>{" "}
-            and{" "}
-            <a
-              href="https://policies.google.com/privacy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-foreground underline underline-offset-4 hover:text-primary transition-colors"
-            >
-              Google Privacy Policy
+              models.dev
             </a>
-            . We recommend reviewing those documents.
+            . If you enter a custom endpoint, requests go to that endpoint. This
+            transfer is necessary for the core AI feature to function.
           </p>
           <p>
+            Each provider handles submitted data under its own terms and privacy
+            policy. Review the policy of the provider you choose before sending
+            assignment content. The extension does not proxy, log or retain those
+            requests.
+          </p>
+          <p>
+            The extension also fetches the public provider and model catalog from
+            models.dev. That request contains no assignment content and no API keys.
             No other data is transmitted to MOOC Utils servers or any other third
             party. The extension contains no analytics SDK, crash reporter, or
             telemetry of any kind.
@@ -236,16 +228,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="text-foreground">Revoke API access</strong> — delete
-              or regenerate your Gemini API key at any time via{" "}
-              <a
-                href="https://aistudio.google.com/app/apikey"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-foreground underline underline-offset-4 hover:text-primary transition-colors"
-              >
-                Google AI Studio
-              </a>
-              .
+              or regenerate your provider API key in your provider&apos;s dashboard
+              at any time.
             </li>
           </ul>
           <p>
