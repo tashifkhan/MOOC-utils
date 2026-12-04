@@ -235,6 +235,46 @@ export function createStorageService({ storage, logger = null }) {
     },
 
     // ---------------------------------------------------------------------
+    // Onboarding and panel preferences
+    // ---------------------------------------------------------------------
+
+    /**
+     * Whether the first-run setup has been finished or skipped.
+     * @returns {Promise<boolean>}
+     */
+    async getOnboardingComplete() {
+      const result = await storage.get("onboardingComplete");
+      return Boolean(result.onboardingComplete);
+    },
+
+    /**
+     * Record whether the first-run setup is done.
+     * @param {boolean} [done=true]
+     * @returns {Promise<void>}
+     */
+    async setOnboardingComplete(done = true) {
+      return storage.set({ onboardingComplete: Boolean(done) });
+    },
+
+    /**
+     * Read the saved auto-submit choice.
+     * @returns {Promise<boolean|null>} null when the user never chose
+     */
+    async getAutoSubmit() {
+      const result = await storage.get("autoSubmit");
+      return typeof result.autoSubmit === "boolean" ? result.autoSubmit : null;
+    },
+
+    /**
+     * Save the auto-submit choice.
+     * @param {boolean} enabled
+     * @returns {Promise<void>}
+     */
+    async saveAutoSubmit(enabled) {
+      return storage.set({ autoSubmit: Boolean(enabled) });
+    },
+
+    // ---------------------------------------------------------------------
     // Export formats
     // ---------------------------------------------------------------------
 

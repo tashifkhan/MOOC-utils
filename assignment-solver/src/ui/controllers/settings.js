@@ -71,11 +71,12 @@ function modelMeta(model) {
 
 /**
  * Pick a sensible default model for a purpose from the catalog.
+ * Shared with onboarding so both pick the same models.
  * @param {Object} provider
  * @param {"extraction"|"solving"} purpose
  * @returns {string} Model id
  */
-function pickDefaultModel(provider, purpose) {
+export function pickDefaultModel(provider, purpose) {
   const available = provider.models.filter(
     (model) => model.status !== "deprecated",
   );

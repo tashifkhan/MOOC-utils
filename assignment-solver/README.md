@@ -4,6 +4,7 @@ A browser extension that extracts, analyzes, and solves online assignment questi
 
 ## Features
 
+- **First-run setup**: a three-step guide on first open. Pick a provider, paste a key, and choose whether to auto-submit. Models are picked for you and can be changed in Settings, which can also rerun the guide.
 - **Any provider, any model**: the provider and model lists are fetched live from models.dev. Nothing is hardcoded.
 - **Per-stage configuration**: use a cheap, fast model for extraction and a stronger model for solving.
 - **Bring your own key**: keys stay in `browser.storage.local`. There is no backend.

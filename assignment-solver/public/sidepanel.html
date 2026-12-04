@@ -484,6 +484,17 @@
               <span class="form-hint" id="themeHint"
                 >Studio teal, follows system</span
               >
+
+              <fieldset class="settings-group">
+                <legend class="settings-section-title">Setup guide</legend>
+                <p class="settings-section-hint">
+                  Walk through connecting a provider and the auto-submit choice
+                  again.
+                </p>
+                <button class="btn btn-small" id="rerunSetupBtn" type="button">
+                  Run setup again
+                </button>
+              </fieldset>
             </div>
           </div>
 
@@ -496,6 +507,156 @@
               disabled
             >
               Save
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="modal-overlay onboarding hidden opacity-0"
+        id="onboarding"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboardingTitle"
+      >
+        <div class="modal">
+          <div class="onboarding-top">
+            <span class="onboarding-steps" id="onboardingStepLabel"
+              >Step 1 of 3</span
+            >
+            <ol class="onboarding-dots" aria-hidden="true">
+              <li data-dot="0"></li>
+              <li data-dot="1"></li>
+              <li data-dot="2"></li>
+            </ol>
+            <button class="btn-link" id="onboardingSkip" type="button">
+              Skip
+            </button>
+          </div>
+
+          <div class="modal-body onboarding-body">
+            <section class="onboarding-step" data-step="0">
+              <img src="logo.png" alt="" class="onboarding-logo" />
+              <h2 class="onboarding-title" id="onboardingTitle" tabindex="-1">
+                Solve NPTEL assignments with the model you choose.
+              </h2>
+              <p class="onboarding-lede">
+                Open an assignment, press Solve, and check the answers before
+                you submit. Setup takes a minute.
+              </p>
+              <ol class="onboarding-list">
+                <li>
+                  <strong>Reads the page.</strong>
+                  <span>Questions, options and figures from the open tab.</span>
+                </li>
+                <li>
+                  <strong>Asks your provider.</strong>
+                  <span>Gemini, OpenAI, Claude, DeepSeek or 300+ others.</span>
+                </li>
+                <li>
+                  <strong>Fills the answers.</strong>
+                  <span
+                    >Each one shows the choice, a confidence level and
+                    why.</span
+                  >
+                </li>
+              </ol>
+              <p class="onboarding-note">
+                Your API key stays in this browser. It is only sent to the
+                provider you pick.
+              </p>
+            </section>
+
+            <section class="onboarding-step" data-step="1" hidden>
+              <h2 class="onboarding-title" tabindex="-1">Connect a provider</h2>
+              <p class="onboarding-lede">
+                Pick where answers come from and paste its API key. You can add
+                more providers later in Settings.
+              </p>
+              <div
+                class="provider-picks"
+                id="onboardingProviders"
+                role="radiogroup"
+                aria-label="Provider"
+              >
+                <p class="provider-picks-loading">Loading providers…</p>
+              </div>
+              <div class="form-group" id="onboardingOtherGroup" hidden>
+                <label for="onboardingProviderSelect">Provider</label>
+                <select id="onboardingProviderSelect"></select>
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="onboardingKey">API key</label>
+                  <a
+                    class="btn-link"
+                    id="onboardingKeyLink"
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Get a key</a
+                  >
+                </div>
+                <input
+                  type="password"
+                  id="onboardingKey"
+                  placeholder="Paste your key"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <span class="form-hint" id="onboardingModels"></span>
+              </div>
+            </section>
+
+            <section class="onboarding-step" data-step="2" hidden>
+              <h2 class="onboarding-title" tabindex="-1">You're set</h2>
+              <p class="onboarding-lede" id="onboardingReadyLede">
+                Here's how a run goes.
+              </p>
+              <ol class="onboarding-list onboarding-list--numbered">
+                <li>
+                  <strong>Open an assignment.</strong>
+                  <span>Any NPTEL or Swayam assignment page, in this tab.</span>
+                </li>
+                <li>
+                  <strong>Press Solve.</strong>
+                  <span>The panel reads the questions and fills the page.</span>
+                </li>
+                <li>
+                  <strong>Check the answers.</strong>
+                  <span
+                    >Low-confidence answers and anything that didn't fill are
+                    marked.</span
+                  >
+                </li>
+              </ol>
+              <label
+                class="toggle-label onboarding-toggle"
+                for="onboardingAutoSubmit"
+              >
+                <span class="toggle-copy">
+                  <span class="toggle-title">Auto-submit</span>
+                  <span class="toggle-hint"
+                    >Submit right after filling. Leave it off to check
+                    first.</span
+                  >
+                </span>
+                <input type="checkbox" id="onboardingAutoSubmit" />
+              </label>
+              <p class="onboarding-note">
+                Models, keys and themes are in Settings. Use it responsibly and
+                follow your course's rules.
+              </p>
+            </section>
+          </div>
+
+          <div class="modal-footer">
+            <span class="settings-status" id="onboardingStatus"></span>
+            <button class="btn" id="onboardingBack" type="button" hidden>
+              Back
+            </button>
+            <button class="btn btn-primary" id="onboardingNext" type="button">
+              Get started
             </button>
           </div>
         </div>

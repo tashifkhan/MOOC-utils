@@ -17,6 +17,7 @@ import { createSettingsController } from "./controllers/settings.js";
 import { createSolveController } from "./controllers/solve.js";
 import { createDetectionController } from "./controllers/detection.js";
 import { createThemeController } from "./controllers/theme.js";
+import { createOnboardingController } from "./controllers/onboarding.js";
 
 /**
  * Wait for background script to be ready
@@ -111,6 +112,39 @@ document.addEventListener("DOMContentLoaded", async () => {
   catalogService.getCatalog().catch(() => {
     // The settings controller surfaces catalog errors with a retry action.
   });
+
+  // Remember the auto-submit choice between sessions.
+  const savedAutoSubmit = await storage.getAutoSubmit();
+  if (savedAutoSubmit !== null && elements.autoSubmitCheckbox) {
+    elements.autoSubmitCheckbox.checked = savedAutoSubmit;
+  }
+  elements.autoSubmitCheckbox?.addEventListener("change", () => {
+    storage.saveAutoSubmit(elements.autoSubmitCheckbox.checked);
+  });
+
+  // First-run setup, also reachable from Settings.
+  const onboarding = createOnboardingController({
+    storage,
+    catalogService,
+    logger,
+    onFinish: ({ finished, autoSubmit }) => {
+      if (autoSubmit !== null && elements.autoSubmitCheckbox) {
+        elements.autoSubmitCheckbox.checked = autoSubmit;
+      }
+      progress.setStatus(
+        finished
+          ? "Ready. Open an assignment and press Solve"
+          : "Ready to solve",
+      );
+      elements.solveBtn?.focus();
+    },
+  });
+  onboarding.initEventListeners();
+  document.getElementById("rerunSetupBtn")?.addEventListener("click", () => {
+    settings.hide();
+    onboarding.show();
+  });
+  onboarding.maybeShow();
 
   // Wait for background script to be ready (important for Firefox)
   await waitForBackgroundReady(runtimeAdapter, logger);
