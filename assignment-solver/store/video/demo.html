@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en" data-skin="studio" data-color="teal" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Assignment solver demo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../../public/tokens.css" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--color-paper);
+        color: var(--color-ink);
+        font-family: var(--font-body);
+        -webkit-font-smoothing: antialiased;
+      }
+      .brand {
+        position: absolute;
+        top: 72px;
+        left: 120px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-family: var(--font-display);
+        font-size: 24px;
+        font-weight: 600;
+      }
+      .brand img, .card img {
+        width: 44px;
+        height: 44px;
+        image-rendering: pixelated;
+        border-radius: 10px;
+        outline: 1px solid var(--color-rule);
+        outline-offset: -1px;
+      }
+      .copy {
+        position: absolute;
+        top: 50%;
+        left: 120px;
+        width: 860px;
+        transform: translateY(-50%);
+      }
+      .rule { width: 56px; height: 6px; margin-bottom: 36px; background: var(--color-accent); }
+      .line {
+        position: absolute;
+        left: 0;
+        top: 70px;
+        width: 860px;
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 92px;
+        font-weight: 600;
+        line-height: 1.02;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+        opacity: 0;
+      }
+      .sub {
+        position: absolute;
+        left: 0;
+        top: 320px;
+        width: 760px;
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.45;
+        color: var(--color-ink-2);
+        opacity: 0;
+      }
+      .panel {
+        position: absolute;
+        top: 90px;
+        right: 170px;
+        width: 430px;
+        height: 900px;
+        border: 1px solid var(--color-rule);
+        border-radius: 22px;
+        overflow: hidden;
+        background: var(--color-paper-2);
+        box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.4);
+      }
+      .panel img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+      }
+      .card {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 40px;
+        background: var(--color-paper);
+        text-align: center;
+        opacity: 0;
+      }
+      .card img { width: 96px; height: 96px; border-radius: 20px; }
+      .card h1 {
+        margin: 0;
+        max-width: 1300px;
+        font-family: var(--font-display);
+        font-size: 104px;
+        font-weight: 600;
+        line-height: 1.02;
+        letter-spacing: -0.04em;
+        text-wrap: balance;
+      }
+      .card p { margin: 0; font-size: 28px; color: var(--color-muted); }
+    </style>
+  </head>
+  <body>
+    <div class="brand"><img src="../../public/logo.png" alt="" />Assignment solver</div>
+    <section class="copy">
+      <div class="rule"></div>
+      <h2 class="line" data-in="3" data-out="5.6">Any model. One side panel.</h2>
+      <h2 class="line" data-in="5.6" data-out="10">Pick a provider. Bring your key.</h2>
+      <h2 class="line" data-in="10" data-out="14">Five themes. Light and dark.</h2>
+      <h2 class="line" data-in="14" data-out="18">One pass. Extract, solve, fill.</h2>
+      <h2 class="line" data-in="18" data-out="23">Review every answer.</h2>
+      <p class="sub" data-in="3" data-out="5.6">OpenAI, Gemini, Claude, DeepSeek and 300+ providers from the live models.dev catalog.</p>
+      <p class="sub" data-in="5.6" data-out="10">Use a fast model to read the page and a stronger one to solve. Keys stay in your browser.</p>
+      <p class="sub" data-in="10" data-out="14">Studio, Classic, Dump, Sleeck and Material. Follows your system by default.</p>
+      <p class="sub" data-in="14" data-out="18">Reads the questions, solves them, fills the page and checks every answer stuck.</p>
+      <p class="sub" data-in="18" data-out="23">Each answer shows the choice, a confidence level and why. Submit when you are ready.</p>
+    </section>
+    <figure class="panel" style="margin: 0">
+      <img src="../raw/studio-teal-main.png" data-in="0" data-out="5.6" alt="" />
+      <img src="../review/06-settings-models.png" data-in="5.6" data-out="7.8" alt="" />
+      <img src="../review/07-settings-keys.png" data-in="7.8" data-out="10" alt="" />
+      <img src="../raw/studio-teal-results.png" data-in="10" data-out="10.8" alt="" />
+      <img src="../review/14-classic-blue-results.png" data-in="10.8" data-out="11.6" alt="" />
+      <img src="../review/15-dump-moss-results.png" data-in="11.6" data-out="12.4" alt="" />
+      <img src="../review/16-sleeck-sand-appearance.png" data-in="12.4" data-out="13.2" alt="" />
+      <img src="../review/17-material-purple-dark-results.png" data-in="13.2" data-out="14" alt="" />
+      <img src="../raw/studio-teal-progress.png" data-in="14" data-out="16.4" alt="" />
+      <img src="../review/04-results.png" data-in="16.4" data-out="20.6" alt="" />
+      <img src="../review/05-results-end.png" data-in="20.6" data-out="23" alt="" />
+    </figure>
+    <div class="card" id="intro">
+      <img src="../../public/logo.png" alt="" />
+      <h1>Solve NPTEL assignments with any model.</h1>
+    </div>
+    <div class="card" id="outro">
+      <img src="../../public/logo.png" alt="" />
+      <h1>Bring your own key. Use any model.</h1>
+      <p>Assignment solver for Chrome and Firefox</p>
+    </div>
+    <script>
+      const FADE = 0.4;
+      const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+      // Fade in over [start, start + FADE], fade out over [end - FADE, end].
+      const visibility = (t, start, end) =>
+        Math.min(ease((t - start) / FADE), ease((end - t) / FADE));
+
+      window.render = (t) => {
+        for (const el of document.querySelectorAll("[data-in]")) {
+          const start = Number(el.dataset.in);
+          const end = Number(el.dataset.out);
+          if (el.closest(".panel")) {
+            // Later images sit on top, so the old one stays until the new one covers it.
+            el.style.opacity = start === 0 ? (t < end + FADE ? 1 : 0) : visibility(t, start, end + FADE);
+          } else {
+            el.style.opacity = visibility(t, start, end);
+            el.style.transform = `translateY(${(1 - ease((t - start) / 0.6)) * 28}px)`;
+          }
+        }
+        document.getElementById("intro").style.opacity = t < 3 ? ease((3 - t) / 0.5) : 0;
+        document.getElementById("outro").style.opacity = ease((t - 23) / 0.5);
+      };
+      window.render(0);
+    </script>
+  </body>
+</html>
