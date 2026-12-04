@@ -3,6 +3,7 @@
  */
 
 import { MESSAGE_TYPES, sendMessageWithRetry } from "../../core/messages.js";
+import { isLocalEndpoint } from "../../services/ai/endpoints.js";
 import { escapeHtml } from "../utils.js";
 
 /**
@@ -11,7 +12,7 @@ import { escapeHtml } from "../utils.js";
  * @param {Object} deps.elements - DOM elements
  * @param {Object} deps.state - State manager
  * @param {Object} deps.storage - Storage service
- * @param {Object} deps.gemini - Gemini service
+ * @param {Object} deps.ai - Generic AI provider service
  * @param {Object} deps.runtime - Runtime adapter
  * @param {Object} deps.progress - Progress controller
  * @param {Object} deps.settings - Settings controller
@@ -22,7 +23,7 @@ export function createSolveController({
   elements,
   state,
   storage,
-  gemini,
+  ai,
   runtime,
   progress,
   settings,
@@ -44,12 +45,20 @@ export function createSolveController({
     async handleSolve() {
       if (state.getIsProcessing()) return;
 
-      const apiKey = await storage.getApiKey();
       const prefs = await storage.getModelPreferences();
+      const extractionConfig = await this.resolveStageConfig(
+        prefs,
+        "extraction",
+      );
+      const solvingConfig = await this.resolveStageConfig(prefs, "solving");
+      const configError = extractionConfig.error || solvingConfig.error;
 
-      if (!apiKey) {
-        progress.setStatus("Please set your API key first", "error");
-        settings.show();
+      if (configError) {
+        progress.setStatus(configError, "error");
+        settings.show({
+          focusProvider:
+            extractionConfig.providerId || solvingConfig.providerId || null,
+        });
         return;
       }
 
@@ -57,6 +66,7 @@ export function createSolveController({
       elements.solveBtn.disabled = true;
       progress.showProgress();
       progress.resetSteps();
+      let currentStep = "extract";
 
       try {
         // Step 1: Extract HTML and capture screenshots
@@ -76,21 +86,35 @@ export function createSolveController({
         const targetTabId = pageData.tabId;
         log(`Pinned target tab ID: ${targetTabId}`);
 
-        // Capture full-page screenshots
-        elements.progressTitle.textContent = "Capturing page screenshots...";
-        progress.setStatus("Taking screenshots...", "loading");
+        // Screenshots only help models that can read images.
+        const [extractionModel, solvingModel] = await Promise.all([
+          ai.getModelInfo(
+            extractionConfig.providerId,
+            extractionConfig.modelId,
+          ),
+          ai.getModelInfo(solvingConfig.providerId, solvingConfig.modelId),
+        ]);
+        const anyVision =
+          extractionModel?.vision !== false || solvingModel?.vision !== false;
 
         let screenshots = [];
-        try {
-          const screenshotResult = await this.captureFullPageScreenshots(
-            targetTabId,
-            pageData.windowId,
-          );
-          screenshots = screenshotResult?.screenshots || [];
-          log(`Captured ${screenshots.length} screenshots`);
-        } catch (ssError) {
-          log(`Screenshot capture failed: ${ssError.message}`);
-          // Continue without screenshots
+        if (!anyVision) {
+          log("Both models are text only, skipping screenshots");
+        } else {
+          try {
+            elements.progressTitle.textContent =
+              "Capturing page screenshots...";
+            progress.setStatus("Taking screenshots...", "loading");
+            const screenshotResult = await this.captureFullPageScreenshots(
+              targetTabId,
+              pageData.windowId,
+            );
+            screenshots = screenshotResult?.screenshots || [];
+            log(`Captured ${screenshots.length} screenshots`);
+          } catch (ssError) {
+            log(`Screenshot capture failed: ${ssError.message}`);
+            // Continue without screenshots
+          }
         }
 
         // Step 2a: Extract questions (Gemini)
@@ -105,26 +129,31 @@ export function createSolveController({
         // Show status with counts (even if 0, so user knows what's happening)
         const statusMsg =
           imageCount > 0 || screenshotCount > 0
-            ? `AI extraction (${imageCount} imgs, ${screenshotCount} screens)...`
-            : "AI extraction (no images found)...";
+            ? `Extracting questions (${imageCount} images, ${screenshotCount} screenshots)...`
+            : "Extracting questions (no images found)...";
 
         progress.setStatus(statusMsg, "loading");
-        elements.progressTitle.textContent = `Extracting questions (${prefs.extractionModel})...`;
+        elements.progressTitle.textContent = `Extracting questions (${extractionConfig.providerName} / ${extractionConfig.modelId})...`;
         progress.setIndeterminate();
 
         const extraction = await this.extractWithRecursiveSplit(
-          apiKey,
+          extractionConfig,
           pageData,
           screenshots,
-          prefs,
         );
+
+        if (!extraction?.questions?.length) {
+          throw new Error(
+            "No questions found on this page. Scroll through the assignment so it fully loads, then try again.",
+          );
+        }
 
         progress.markStepDone("extract");
         try {
           await sendMessageWithRetry(
             runtime,
             {
-              type: MESSAGE_TYPES.GEMINI_DEBUG,
+              type: MESSAGE_TYPES.AI_DEBUG,
               tabId: targetTabId,
               stage: "extract",
               payload: extraction,
@@ -132,31 +161,31 @@ export function createSolveController({
             { maxRetries: 2, baseDelay: 100, logger: log },
           );
         } catch (debugError) {
-          log(`Gemini debug log failed: ${debugError.message}`);
+          log(`AI debug log failed: ${debugError.message}`);
         }
 
-        // Step 2b: Solve questions (Gemini)
+        // Step 2b: Solve questions
+        currentStep = "answer";
         progress.setStep("answer", "active");
-        elements.progressTitle.textContent = `Solving questions (${prefs.solvingModel})...`;
+        elements.progressTitle.textContent = `Solving questions (${solvingConfig.providerName} / ${solvingConfig.modelId})...`;
 
         const solveStatusMsg =
           imageCount > 0 || screenshotCount > 0
             ? `AI solving (${imageCount} imgs, ${screenshotCount} screens)...`
-            : "AI solving questions...";
+            : "Solving questions...";
         progress.setStatus(solveStatusMsg, "loading");
 
         const solvedExtraction = await this.solveWithRecursiveSplit(
-          apiKey,
+          solvingConfig,
           extraction,
           pageData.images || [],
           screenshots,
-          prefs,
         );
         try {
           await sendMessageWithRetry(
             runtime,
             {
-              type: MESSAGE_TYPES.GEMINI_DEBUG,
+              type: MESSAGE_TYPES.AI_DEBUG,
               tabId: targetTabId,
               stage: "solve",
               payload: solvedExtraction,
@@ -164,8 +193,18 @@ export function createSolveController({
             { maxRetries: 2, baseDelay: 100, logger: log },
           );
         } catch (debugError) {
-          log(`Gemini debug log failed: ${debugError.message}`);
+          log(`AI debug log failed: ${debugError.message}`);
         }
+
+        solvedExtraction.questions = this.mergeSolvedQuestions(
+          extraction.questions,
+          solvedExtraction.questions || [],
+        );
+        const blindCount = this.flagHiddenFigures(
+          solvedExtraction.questions,
+          solvedExtraction.meta,
+          pageData.images || [],
+        );
 
         // Merge page info and solved answers
         solvedExtraction.submit_button_id =
@@ -187,16 +226,32 @@ export function createSolveController({
         progress.markStepDone("answer");
 
         // Step 3: Fill answers on page
+        currentStep = "fill";
         progress.setStep("fill", "active");
         elements.progressTitle.textContent = "Filling answers...";
         progress.setStatus("Filling answers...", "loading");
 
-        await this.fillAllAnswers(solvedExtraction.questions, targetTabId);
+        const fillReport = await this.fillAllAnswers(
+          solvedExtraction.questions,
+          targetTabId,
+        );
+        const unfilled = fillReport.filter((r) => !r.ok);
         progress.markStepDone("fill");
 
         // Step 4: Submit (if enabled)
         const autoSubmit = elements.autoSubmitCheckbox?.checked;
-        if (autoSubmit) {
+        if (autoSubmit && unfilled.length) {
+          progress.setStatus(
+            `Filled ${fillReport.length - unfilled.length} of ${fillReport.length}. Auto-submit skipped, answer the marked questions by hand.`,
+            "error",
+          );
+        } else if (autoSubmit && blindCount) {
+          progress.setStatus(
+            `Answers filled. Auto-submit skipped, ${solvingConfig.modelId} can't read images and ${blindCount === 1 ? "1 question has a figure" : `${blindCount} questions have figures`}. Check them, then submit.`,
+            "error",
+          );
+        } else if (autoSubmit) {
+          currentStep = "submit";
           progress.setStep("submit", "active");
           elements.progressTitle.textContent = "Submitting...";
           progress.setStatus("Submitting...", "loading");
@@ -207,23 +262,32 @@ export function createSolveController({
           );
           progress.markStepDone("submit");
           progress.setStatus("Assignment submitted!");
+        } else if (unfilled.length) {
+          progress.setStatus(
+            `Filled ${fillReport.length - unfilled.length} of ${fillReport.length}. Answer the marked questions by hand.`,
+            "error",
+          );
+        } else if (blindCount) {
+          progress.setStatus(
+            `Answers filled. ${blindCount === 1 ? "1 question has a figure" : `${blindCount} questions have figures`} the model couldn't see. Check the ones marked Low.`,
+          );
         } else {
-          progress.setStatus("Answers filled - review and submit manually");
+          progress.setStatus("Answers filled. Review and submit manually");
         }
 
         // Show results
-        this.showResults(solvedExtraction.questions);
+        this.showResults(solvedExtraction.questions, fillReport);
       } catch (error) {
         log(`Solve failed: ${error.message}`);
         progress.setStatus(`Error: ${error.message}`, "error");
-        progress.setStep("extract", "error");
+        progress.setStep(currentStep, "error");
 
         // Relay error to page console for debugging
         try {
           await sendMessageWithRetry(
             runtime,
             {
-              type: MESSAGE_TYPES.GEMINI_DEBUG,
+              type: MESSAGE_TYPES.AI_DEBUG,
               tabId: targetTabId,
               stage: "error",
               payload: { error: error.message, stack: error.stack },
@@ -240,16 +304,87 @@ export function createSolveController({
     },
 
     /**
+     * Resolve the provider, model, key, and endpoint for a stage.
+     * @private
+     * @param {Object} prefs - Model preferences
+     * @param {"extraction"|"solving"} stage
+     * @returns {Promise<Object>} Stage config or {error, providerId}
+     */
+    async resolveStageConfig(prefs, stage) {
+      const providerId =
+        stage === "extraction"
+          ? prefs.extractionProvider
+          : prefs.solvingProvider;
+      const modelId =
+        stage === "extraction" ? prefs.extractionModel : prefs.solvingModel;
+      const reasoningLevel =
+        stage === "extraction"
+          ? prefs.extractionReasoningLevel
+          : prefs.solvingReasoningLevel;
+
+      if (!providerId || !modelId) {
+        return {
+          error: "Choose a provider and model in Settings first",
+          providerId: providerId || null,
+        };
+      }
+
+      const provider = await ai.getProvider(providerId);
+      if (!provider) {
+        return {
+          error: "The saved provider is no longer in the models.dev catalog",
+          providerId: null,
+        };
+      }
+
+      const model = await ai.getModel(providerId, modelId);
+      if (!model) {
+        return {
+          error: `The saved model for ${provider.name} is no longer in the catalog`,
+          providerId,
+        };
+      }
+
+      const apiKey = await storage.getApiKey(providerId);
+      const endpoint =
+        (await storage.getProviderEndpoint(providerId)) ||
+        provider.endpoint ||
+        "";
+
+      if (!endpoint) {
+        return {
+          error: `Add a completion endpoint for ${provider.name} in Settings`,
+          providerId,
+        };
+      }
+
+      if (!apiKey && !isLocalEndpoint(endpoint)) {
+        return {
+          error: `Add an API key for ${provider.name} in Settings`,
+          providerId,
+        };
+      }
+
+      return {
+        providerId,
+        modelId,
+        apiKey,
+        endpoint,
+        providerName: provider.name,
+        reasoningLevel: reasoningLevel || "high",
+      };
+    },
+
+    /**
      * Extract questions with recursive splitting on max token errors.
      * Splits until extraction succeeds, then merges results.
      * @private
-     * @param {string} apiKey
+     * @param {Object} config - Resolved stage config
      * @param {Object} pageData - Page data with html, url, title, images
      * @param {Array} screenshots
-     * @param {Object} prefs - Model preferences
      * @returns {Promise<Object>} Merged extraction result
      */
-    async extractWithRecursiveSplit(apiKey, pageData, screenshots, prefs) {
+    async extractWithRecursiveSplit(config, pageData, screenshots) {
       const MAX_DEPTH = 6;
       const pageInfo = { url: pageData.url, title: pageData.title };
       const images = pageData.images || [];
@@ -259,16 +394,18 @@ export function createSolveController({
 
       const attemptExtract = async (htmlChunk, depth) => {
         try {
-          progress.setStatus("AI extraction...", "loading");
-          const result = await gemini.extract(
-            apiKey,
-            htmlChunk,
+          progress.setStatus("Extracting questions...", "loading");
+          const result = await ai.extract({
+            providerId: config.providerId,
+            modelId: config.modelId,
+            apiKey: config.apiKey,
+            endpoint: config.endpoint,
+            htmlContent: htmlChunk,
             pageInfo,
             images,
             screenshots,
-            prefs.extractionModel,
-            prefs.extractionReasoningLevel,
-          );
+            reasoningLevel: config.reasoningLevel,
+          });
           log(
             `Extraction succeeded: ${result.questions?.length || 0} questions`,
           );
@@ -280,20 +417,20 @@ export function createSolveController({
 
           if (depth >= MAX_DEPTH) {
             throw new Error(
-              "Extraction exceeded max split depth due to MAX_TOKENS",
+              "Extraction exceeded the split limit for the output size",
             );
           }
 
           log(`Extraction hit MAX_TOKENS, splitting (depth ${depth + 1})...`);
           progress.setStatus(
-            "MAX_TOKENS hit, splitting extraction...",
+            "Output limit hit, splitting extraction...",
             "loading",
           );
 
           const chunks = this.splitHtmlForRetry(htmlChunk);
           if (!chunks || chunks.length < 2) {
             throw new Error(
-              "MAX_TOKENS during extraction but cannot split further",
+              "Output limit hit during extraction but the page cannot be split further",
             );
           }
 
@@ -329,6 +466,7 @@ export function createSolveController({
       const doc = parser.parseFromString(html, "text/html");
 
       const selectors = [
+        "[data-as-q]",
         ".qt-mc-question",
         ".gcb-assessment-item",
         ".assessment-question",
@@ -337,7 +475,10 @@ export function createSolveController({
 
       let questionElements = [];
       for (const selector of selectors) {
-        const found = Array.from(doc.querySelectorAll(selector));
+        // Drop matches nested inside another match so nothing is sent twice.
+        const found = Array.from(doc.querySelectorAll(selector)).filter(
+          (el) => !el.parentElement?.closest(selector),
+        );
         if (found.length > questionElements.length) {
           questionElements = found;
         }
@@ -400,9 +541,16 @@ export function createSolveController({
       const chunkSize = Math.ceil(html.length / numChunks);
       const chunks = [];
 
-      for (let i = 0; i < html.length; i += chunkSize) {
-        const slice = html.slice(i, i + chunkSize);
-        chunks.push(`<div class="assignment-chunk">${slice}</div>`);
+      let start = 0;
+      while (start < html.length) {
+        let end = Math.min(start + chunkSize, html.length);
+        // Cut between tags so no element is split in half.
+        const boundary = html.indexOf("><", end);
+        if (end < html.length && boundary !== -1) end = boundary + 1;
+        chunks.push(
+          `<div class="assignment-chunk">${html.slice(start, end)}</div>`,
+        );
+        start = end;
       }
 
       return chunks;
@@ -437,6 +585,18 @@ export function createSolveController({
         submit_button_id: null,
         confirm_submit_button_ids: null,
       };
+      const meta = { withheld: 0, fallbacks: [] };
+      for (const result of results) {
+        meta.withheld = Math.max(meta.withheld, result.meta?.withheld || 0);
+        for (const key of result.meta?.fallbacks || []) {
+          if (!meta.fallbacks.includes(key)) meta.fallbacks.push(key);
+        }
+      }
+      Object.defineProperty(merged, "meta", {
+        value: meta,
+        enumerable: false,
+        writable: true,
+      });
 
       const seenQuestionIds = new Set();
 
@@ -471,33 +631,28 @@ export function createSolveController({
      * Solve questions with recursive splitting on max token errors.
      * Splits question sets until solving succeeds, then merges results.
      * @private
-     * @param {string} apiKey
+     * @param {Object} config - Resolved stage config
      * @param {Object} extraction - Extraction result with questions array
      * @param {Array} images
      * @param {Array} screenshots
-     * @param {Object} prefs - Model preferences
      * @returns {Promise<Object>} Merged solve result
      */
-    async solveWithRecursiveSplit(
-      apiKey,
-      extraction,
-      images,
-      screenshots,
-      prefs,
-    ) {
+    async solveWithRecursiveSplit(config, extraction, images, screenshots) {
       const MAX_DEPTH = 6;
 
       const attemptSolve = async (chunkExtraction, depth) => {
         try {
-          progress.setStatus("AI solving questions...", "loading");
-          const result = await gemini.solve(
-            apiKey,
-            chunkExtraction,
+          progress.setStatus("Solving questions...", "loading");
+          const result = await ai.solve({
+            providerId: config.providerId,
+            modelId: config.modelId,
+            apiKey: config.apiKey,
+            endpoint: config.endpoint,
+            extractionResult: chunkExtraction,
             images,
             screenshots,
-            prefs.solvingModel,
-            prefs.solvingReasoningLevel,
-          );
+            reasoningLevel: config.reasoningLevel,
+          });
           log(`Solve succeeded: ${result.questions?.length || 0} questions`);
           return result;
         } catch (error) {
@@ -506,17 +661,24 @@ export function createSolveController({
           }
 
           if (depth >= MAX_DEPTH) {
-            throw new Error("Solve exceeded max split depth due to MAX_TOKENS");
+            throw new Error(
+              "Solving exceeded the split limit for the output size",
+            );
           }
 
           const questions = chunkExtraction.questions || [];
           const questionChunks = this.splitQuestionsForRetry(questions);
           if (!questionChunks || questionChunks.length < 2) {
-            throw new Error("MAX_TOKENS during solve but cannot split further");
+            throw new Error(
+              "Output limit hit during solving but the questions cannot be split further",
+            );
           }
 
           log(`Solve hit MAX_TOKENS, splitting (depth ${depth + 1})...`);
-          progress.setStatus("MAX_TOKENS hit, splitting solve...", "loading");
+          progress.setStatus(
+            "Output limit hit, splitting solving...",
+            "loading",
+          );
 
           const partResults = [];
           for (let i = 0; i < questionChunks.length; i++) {
@@ -616,32 +778,91 @@ export function createSolveController({
      * @param {number} [tabId] - Target tab ID
      */
     async fillAllAnswers(questions, tabId) {
-      const answers = questions.map((q) => ({
-        question_id: q.question_id,
-        question_type: q.question_type,
-        answer_option_id:
-          q.answer.answer_option_ids.length === 1
-            ? q.answer.answer_option_ids[0]
-            : q.answer.answer_option_ids,
-        answer_text: q.answer.answer_text,
-      }));
-
-      // Fill one by one with progress
-      for (let i = 0; i < answers.length; i++) {
-        await sendMessageWithRetry(
-          runtime,
-          {
-            type: MESSAGE_TYPES.APPLY_ANSWERS,
-            tabId: tabId,
-            answers: [answers[i]],
-          },
-          { maxRetries: 2, baseDelay: 100, logger: log },
-        );
-
-        progress.setProgress(i + 1, answers.length);
-        // Small delay between fills
+      const report = [];
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        const answer = {
+          question_id: q.question_id,
+          question_type: q.question_type,
+          question: q.question,
+          choices: q.choices || [],
+          inputs: q.inputs || [],
+          answer_option_ids: q.answer?.answer_option_ids || [],
+          answer_text: q.answer?.answer_text ?? "",
+        };
+        let entry = { question_id: q.question_id, ok: false, detail: "" };
+        try {
+          const response = await sendMessageWithRetry(
+            runtime,
+            { type: MESSAGE_TYPES.APPLY_ANSWERS, tabId, answers: [answer] },
+            { maxRetries: 2, baseDelay: 100, logger: log },
+          );
+          entry = response?.report?.[0] || {
+            ...entry,
+            detail: response?.error || "no response from the page",
+          };
+        } catch (error) {
+          entry.detail = error.message;
+        }
+        report.push(entry);
+        progress.setProgress(i + 1, questions.length);
         await new Promise((r) => setTimeout(r, 100));
       }
+      return report;
+    },
+
+    /**
+     * Put solved answers back on the extracted questions. The extraction is
+     * the source of truth for IDs, text and options; the solve step may
+     * reorder, rename or drop them.
+     * @private
+     * @param {Array} extracted
+     * @param {Array} solved
+     * @returns {Array}
+     */
+    mergeSolvedQuestions(extracted, solved) {
+      const byId = new Map(solved.map((q) => [String(q.question_id), q]));
+      return extracted.map((question, index) => {
+        const match =
+          byId.get(String(question.question_id)) ||
+          solved.find(
+            (q) =>
+              q.question &&
+              question.question &&
+              q.question.trim().slice(0, 60) ===
+                question.question.trim().slice(0, 60),
+          ) ||
+          solved[index];
+        const answer = match?.answer || {
+          answer_option_ids: [],
+          answer_text: "",
+          confidence: "low",
+          reasoning: "The model returned no answer for this question.",
+        };
+        // Map option ids the solver rewrote back to extracted ids by text.
+        const choices = [...(question.choices || [])];
+        const validIds = new Set(choices.map((c) => String(c.option_id)));
+        const ids = (answer.answer_option_ids || []).map((id) => {
+          if (validIds.has(String(id))) return String(id);
+          const solvedText = match?.choices?.find(
+            (c) => String(c.option_id) === String(id),
+          )?.text;
+          const byText = choices.find(
+            (c) => solvedText && c.text.trim() === solvedText.trim(),
+          );
+          if (byText) return String(byText.option_id);
+          // Unknown id: keep the solver's text so the page can match it.
+          if (solvedText) {
+            choices.push({ option_id: String(id), text: solvedText });
+          }
+          return String(id);
+        });
+        return {
+          ...question,
+          choices,
+          answer: { ...answer, answer_option_ids: ids },
+        };
+      });
     },
 
     /**
@@ -658,6 +879,8 @@ export function createSolveController({
           type: MESSAGE_TYPES.SUBMIT_ASSIGNMENT,
           tabId: tabId,
           submitButtonId: submitButtonId,
+          confirmButtonIds:
+            state.getExtraction?.()?.confirm_submit_button_ids || {},
         },
         { maxRetries: 3, baseDelay: 200, logger: log },
       );
@@ -665,6 +888,36 @@ export function createSolveController({
       if (response?.error) {
         throw new Error(response.error);
       }
+      if (response && response.submitted === false) {
+        throw new Error(
+          `Answers are filled but submit failed: ${response.detail}. Submit on the page.`,
+        );
+      }
+    },
+
+    /**
+     * Mark questions whose figure the solving model never saw.
+     * @private
+     * @param {Array<Object>} questions - Merged questions with answers
+     * @param {Object} [meta] - Request notes from the solve call
+     * @param {Array<Object>} images - Page images keyed by question block
+     * @returns {number} How many questions were marked
+     */
+    flagHiddenFigures(questions, meta, images) {
+      if (!meta?.withheld) return 0;
+      const withFigure = new Set(images.map((image) => String(image.id)));
+      const mentionsFigure =
+        /\b(figure|fig\.|diagram|graph|image|picture|plot|chart|circuit|shown (below|above)|given (below|above))\b/i;
+      let count = 0;
+      for (const q of questions) {
+        const hasFigure =
+          withFigure.has(String(q.question_id)) ||
+          mentionsFigure.test(q.question || "");
+        if (!hasFigure) continue;
+        q.answer = { ...q.answer, confidence: "low", figure_hidden: true };
+        count += 1;
+      }
+      return count;
     },
 
     /**
@@ -672,7 +925,12 @@ export function createSolveController({
      * @private
      * @param {Array<ExtractedQuestion>} questions - Questions with answers
      */
-    showResults(questions) {
+    showResults(questions, fillReport = []) {
+      const failures = new Map(
+        fillReport
+          .filter((r) => !r.ok)
+          .map((r) => [String(r.question_id), r.detail]),
+      );
       log("Showing results...");
 
       progress.hideProgress();
@@ -683,26 +941,32 @@ export function createSolveController({
       }
 
       if (elements.resultsCount) {
-        elements.resultsCount.textContent = `${questions.length} Qs`;
+        elements.resultsCount.textContent = `${questions.length} question${
+          questions.length === 1 ? "" : "s"
+        }`;
       }
-
-      const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
       /**
        * @param {string} type
        * @returns {string}
        */
       const formatType = (type) => {
-        if (type === "single_choice") return "SINGLE CHOICE";
-        if (type === "multi_choice") return "MULTI SELECT";
-        if (type === "fill_blank") return "FILL IN BLANK";
-        return (type || "QUESTION").toUpperCase();
+        if (type === "single_choice") return "Single choice";
+        if (type === "multi_choice") return "Multi select";
+        if (type === "fill_blank") return "Fill in blank";
+        return "Question";
+      };
+
+      const confidenceLabels = {
+        high: "High",
+        medium: "Medium",
+        low: "Low",
       };
 
       let html = "";
       questions.forEach((q, i) => {
         const confidence = q.answer.confidence || "medium";
-        const confidenceUpper = confidence.toUpperCase();
+        const confidenceLabel = confidenceLabels[confidence] || "Medium";
         const questionText = q.question || "";
         const choices = q.choices || [];
         const answerOptionIds = q.answer.answer_option_ids || [];
@@ -711,62 +975,71 @@ export function createSolveController({
         const isChoiceType =
           qType === "single_choice" || qType === "multi_choice";
 
-        // ── Choices rows (MCQ / MSQ) ────────────────────────────
         let choicesHtml = "";
         if (isChoiceType && choices.length > 0) {
           const rows = choices
             .map((choice, ci) => {
-              const letter = LETTERS[ci] || String(ci + 1);
+              const marker =
+                ci < 26 ? String.fromCharCode(65 + ci) : String(ci + 1);
               const isCorrect = answerOptionIds.includes(choice.option_id);
               return `<div class="result-choice${isCorrect ? " result-choice--correct" : ""}">
-                <span class="result-choice-letter">${letter}</span>
+                <span class="result-choice-letter">${marker}</span>
                 <span class="result-choice-text">${escapeHtml(choice.text)}</span>
-                ${isCorrect ? '<span class="result-choice-check">✓</span>' : ""}
+                ${
+                  isCorrect
+                    ? '<span class="result-choice-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="20 6 9 17 4 12"></polyline></svg></span>'
+                    : ""
+                }
               </div>`;
             })
             .join("");
           choicesHtml = `<div class="result-choices">${rows}</div>`;
         }
 
-        // ── Fill-blank answer ───────────────────────────────────
         let fillHtml = "";
         if (!isChoiceType || choices.length === 0) {
           fillHtml = `<div class="result-fill-answer">
-            <span class="result-fill-label">ANSWER</span>
+            <span class="result-fill-label">Answer</span>
             <span class="result-fill-text">${escapeHtml(q.answer.answer_text)}</span>
           </div>`;
         }
 
-        // ── AI Analysis box ─────────────────────────────────────
         let analysisHtml = "";
         if (reasoning) {
           analysisHtml = `<div class="result-analysis">
             <div class="result-analysis-header">
               <span class="result-analysis-icon">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
               </span>
-              <span class="result-analysis-title">AI ANALYSIS</span>
+              <span class="result-analysis-title">Why this answer</span>
             </div>
             <p class="result-analysis-body">${escapeHtml(reasoning)}</p>
-            <div class="result-analysis-tags">
-              <span class="result-tag">${confidenceUpper}</span>
-              <span class="result-tag">${formatType(qType)}</span>
-            </div>
           </div>`;
         }
 
-        html += `<div class="result-item">
-          <div class="result-meta">
-            <span class="result-meta-type">${formatType(qType)}</span>
-            <span class="result-meta-sep">·</span>
+        const failure = failures.get(String(q.question_id));
+        const failureHtml =
+          failure !== undefined
+            ? `<p class="result-unfilled">Not filled on the page${failure ? `: ${escapeHtml(failure)}` : ""}. Select it by hand.</p>`
+            : "";
+
+        const figureHtml = q.answer.figure_hidden
+          ? '<p class="result-figure-note">Has a figure this model can\'t see. The answer is a guess from the text.</p>'
+          : "";
+
+        html += `<article class="result-item${failure !== undefined ? " result-item--unfilled" : ""}">
+          <header class="result-meta">
             <span class="result-meta-num">Q${i + 1}</span>
-            <span class="result-conf result-conf--${confidence}">${confidenceUpper}</span>
-          </div>
-          <div class="result-question">Q${i + 1}. ${escapeHtml(questionText)}</div>
+            <span class="result-meta-type">${formatType(qType)}</span>
+            <span class="result-conf result-conf--${confidence}" title="${confidenceLabel} confidence">${confidenceLabel}</span>
+          </header>
+          <h4 class="result-question">${escapeHtml(questionText)}</h4>
+          ${failureHtml}
+          ${figureHtml}
           ${choicesHtml}
           ${fillHtml}
           ${analysisHtml}
-        </div>`;
+        </article>`;
       });
 
       if (elements.resultsList) {

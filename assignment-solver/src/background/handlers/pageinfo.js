@@ -46,16 +46,18 @@ export function createPageInfoHandler({ tabs, scripting, logger = null }) {
 
       // Check if we're on an NPTEL assignment page
       const url = activeTab.url || "";
-      const isNPTEL =
-        url.includes("nptel.ac.in") || url.includes("swayam.gov.in");
-      const isAssignment =
-        isNPTEL &&
-        (url.includes("assessment") ||
-          url.includes("assignment") ||
-          url.includes("quiz") ||
-          url.includes("exam"));
+      // Course hosts only. Whether the page is an assignment is decided by
+      // the content script from the controls on the page, not the URL.
+      let host = "";
+      try {
+        host = new URL(url).hostname;
+      } catch {
+        host = "";
+      }
+      const isCourseHost =
+        /(^|\.)(nptel\.ac\.in|swayam\.gov\.in|swayam2\.ac\.in)$/.test(host);
 
-      if (!isAssignment) {
+      if (!isCourseHost) {
         sendResponse({ isAssignment: false });
         return;
       }
@@ -98,7 +100,7 @@ export function createPageInfoHandler({ tabs, scripting, logger = null }) {
       });
 
       sendResponse({
-        isAssignment: true,
+        isAssignment: Boolean(pageData?.isAssignment),
         title: pageData?.title || activeTab.title || "Assignment",
         questionCount: pageData?.questionCount || 0,
         url: url,

@@ -20,21 +20,29 @@ export function generateManifest(browser, version = "1.0.0") {
 		manifest_version: 3,
 		name: "NPTEL Assignment Solver",
 		version,
-		description: "AI-powered assignment solver for NPTEL courses using Gemini",
+		description:
+			"AI-powered assignment solver for NPTEL courses with any models.dev provider",
 
 		permissions: ["activeTab", "tabs", "storage", "scripting"],
 
 		host_permissions: [
+			"<all_urls>",
 			"https://*.nptel.ac.in/*",
-			"https://onlinecourses.nptel.ac.in/*",
-			"https://generativelanguage.googleapis.com/*",
+			"https://*.swayam.gov.in/*",
+			"https://*.swayam2.ac.in/*",
 		],
 
 		background: {},
 
 		content_scripts: [
 			{
-				matches: ["https://onlinecourses.nptel.ac.in/*"],
+				matches: [
+					"https://*.nptel.ac.in/*",
+					"https://nptel.ac.in/*",
+					"https://*.swayam.gov.in/*",
+					"https://swayam.gov.in/*",
+					"https://*.swayam2.ac.in/*",
+				],
 				js: ["content.js"],
 				run_at: "document_idle",
 			},
@@ -42,7 +50,7 @@ export function generateManifest(browser, version = "1.0.0") {
 
 		content_security_policy: {
 			extension_pages:
-				"script-src 'self'; object-src 'self'; connect-src https://generativelanguage.googleapis.com",
+				"script-src 'self'; object-src 'self'; connect-src *",
 		},
 
 		icons: {
