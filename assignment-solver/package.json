@@ -1,7 +1,7 @@
 {
   "name": "nptel-assignment-solver",
   "version": "1.1.0",
-  "description": "AI-powered assignment solver for NPTEL courses",
+  "description": "AI-powered assignment solver for NPTEL courses with any models.dev provider",
   "type": "module",
   "scripts": {
     "dev:chrome": "vite build --watch --mode chrome",
@@ -23,7 +23,10 @@
     "firefox-extension",
     "nptel",
     "ai",
-    "gemini"
+    "openai",
+    "anthropic",
+    "deepseek",
+    "models-dev"
   ],
   "license": "MIT"
 }

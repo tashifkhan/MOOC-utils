@@ -1,10 +1,12 @@
 /**
- * @fileoverview Storage service factory for API key and cache management
+ * @fileoverview Storage service for API keys, model preferences, and cache.
  */
 
+const LEGACY_GEMINI_KEY = "geminiApiKey";
+
 /**
- * Create a storage service
- * @param {Object} deps - Dependencies
+ * Create a storage service.
+ * @param {Object} deps
  * @param {Object} deps.storage - Storage adapter
  * @param {Function} [deps.logger] - Optional logger
  * @returns {Object} Storage service
@@ -13,26 +15,142 @@ export function createStorageService({ storage, logger = null }) {
   const log = logger?.log || (() => {});
 
   return {
-    // API Key Management
-    async saveApiKey(key) {
-      log("Saving API key");
-      return storage.set({ geminiApiKey: key });
+    // ---------------------------------------------------------------------
+    // Provider API keys
+    // ---------------------------------------------------------------------
+
+    /**
+     * Load every stored provider key.
+     * @returns {Promise<Object<string, string>>}
+     */
+    async getProviderKeys() {
+      const result = await storage.get(["providerApiKeys", LEGACY_GEMINI_KEY]);
+      const keys = { ...(result.providerApiKeys || {}) };
+
+      // Migrate the old single Gemini key into the Google entry.
+      if (!keys.google && result[LEGACY_GEMINI_KEY]) {
+        keys.google = result[LEGACY_GEMINI_KEY];
+      }
+      return keys;
     },
 
-    async getApiKey() {
-      const result = await storage.get("geminiApiKey");
-      return result.geminiApiKey || null;
+    /**
+     * Replace the full provider key map.
+     * @param {Object<string, string>} keys
+     * @returns {Promise<void>}
+     */
+    async saveProviderKeys(keys) {
+      log("Saving provider keys");
+      return storage.set({ providerApiKeys: keys || {} });
     },
 
-    async removeApiKey() {
-      log("Removing API key");
-      return storage.remove("geminiApiKey");
+    /**
+     * Save a key for one provider.
+     * @param {string} providerId
+     * @param {string} key
+     * @returns {Promise<void>}
+     */
+    async saveApiKey(providerId, key) {
+      if (!providerId) throw new Error("providerId is required");
+      const keys = await this.getProviderKeys();
+      const trimmed = String(key || "").trim();
+      if (trimmed) keys[providerId] = trimmed;
+      else delete keys[providerId];
+      return this.saveProviderKeys(keys);
     },
 
-    // Extraction Cache
+    /**
+     * Read a provider key.
+     * @param {string} providerId
+     * @returns {Promise<string|null>}
+     */
+    async getApiKey(providerId) {
+      if (!providerId) return null;
+      const keys = await this.getProviderKeys();
+      return keys[providerId] || null;
+    },
+
+    /**
+     * Remove a provider key.
+     * @param {string} providerId
+     * @returns {Promise<void>}
+     */
+    async removeApiKey(providerId) {
+      const keys = await this.getProviderKeys();
+      delete keys[providerId];
+      return this.saveProviderKeys(keys);
+    },
+
+    // ---------------------------------------------------------------------
+    // Endpoint overrides
+    // ---------------------------------------------------------------------
+
+    /**
+     * Read endpoint overrides keyed by provider id.
+     * @returns {Promise<Object<string, string>>}
+     */
+    async getProviderEndpoints() {
+      const result = await storage.get("providerEndpoints");
+      return result.providerEndpoints || {};
+    },
+
+    /**
+     * Replace all endpoint overrides.
+     * @param {Object<string, string>} endpoints
+     * @returns {Promise<void>}
+     */
+    async saveProviderEndpoints(endpoints) {
+      log("Saving provider endpoints");
+      return storage.set({ providerEndpoints: endpoints || {} });
+    },
+
+    /**
+     * Read the endpoint override for one provider.
+     * @param {string} providerId
+     * @returns {Promise<string|null>}
+     */
+    async getProviderEndpoint(providerId) {
+      const endpoints = await this.getProviderEndpoints();
+      return endpoints[providerId] || null;
+    },
+
+    // ---------------------------------------------------------------------
+    // Model catalog
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cache the normalized models.dev catalog.
+     * @param {Object} catalog
+     * @returns {Promise<void>}
+     */
+    async saveModelsCatalog(catalog) {
+      return storage.set({ modelsCatalog: catalog });
+    },
+
+    /**
+     * Read the cached catalog.
+     * @returns {Promise<Object|null>}
+     */
+    async getModelsCatalog() {
+      const result = await storage.get("modelsCatalog");
+      return result.modelsCatalog || null;
+    },
+
+    /**
+     * Drop the cached catalog.
+     * @returns {Promise<void>}
+     */
+    async clearModelsCatalog() {
+      return storage.remove("modelsCatalog");
+    },
+
+    // ---------------------------------------------------------------------
+    // Extraction cache
+    // ---------------------------------------------------------------------
+
     async saveExtraction(data) {
       const cacheEntry = {
-        data: data,
+        data,
         timestamp: Date.now(),
         url: data.url,
       };
@@ -50,7 +168,10 @@ export function createStorageService({ storage, logger = null }) {
       return storage.remove("currentExtraction");
     },
 
-    // User Answers
+    // ---------------------------------------------------------------------
+    // User answers
+    // ---------------------------------------------------------------------
+
     async saveAnswers(answers) {
       log("Saving user answers");
       return storage.set({ userAnswers: answers });
@@ -62,29 +183,61 @@ export function createStorageService({ storage, logger = null }) {
     },
 
     async clearAnswers() {
-      log("Clearing user answers");
       return storage.remove("userAnswers");
     },
 
-    // Model Preferences
-    async saveModelPreferences(preferences) {
-      log("Saving model preferences");
-      return storage.set({ modelPreferences: preferences });
-    },
+    // ---------------------------------------------------------------------
+    // Model preferences
+    // ---------------------------------------------------------------------
 
+    /**
+     * Read extraction/solving provider + model preferences.
+     * @returns {Promise<Object>}
+     */
     async getModelPreferences() {
       const result = await storage.get("modelPreferences");
-      return (
-        result.modelPreferences || {
-          extractionModel: "gemini-2.5-flash",
-          extractionReasoningLevel: "high",
-          solvingModel: "gemini-3-flash-preview",
-          solvingReasoningLevel: "high",
-        }
-      );
+      const prefs = result.modelPreferences || {};
+
+      // Migrate the old Gemini-only preference shape.
+      const extractionProvider =
+        prefs.extractionProvider || (prefs.extractionModel ? "google" : "");
+      const solvingProvider =
+        prefs.solvingProvider || (prefs.solvingModel ? "google" : "");
+
+      return {
+        extractionProvider,
+        extractionModel: prefs.extractionModel || "",
+        extractionReasoningLevel: prefs.extractionReasoningLevel || "high",
+        solvingProvider,
+        solvingModel: prefs.solvingModel || "",
+        solvingReasoningLevel: prefs.solvingReasoningLevel || "high",
+      };
     },
 
+    /**
+     * Save extraction/solving preferences.
+     * @param {Object} preferences
+     * @returns {Promise<void>}
+     */
+    async saveModelPreferences(preferences) {
+      log("Saving model preferences");
+      return storage.set({
+        modelPreferences: {
+          extractionProvider: preferences.extractionProvider || "",
+          extractionModel: preferences.extractionModel || "",
+          extractionReasoningLevel:
+            preferences.extractionReasoningLevel || "high",
+          solvingProvider: preferences.solvingProvider || "",
+          solvingModel: preferences.solvingModel || "",
+          solvingReasoningLevel: preferences.solvingReasoningLevel || "high",
+        },
+      });
+    },
+
+    // ---------------------------------------------------------------------
     // Export formats
+    // ---------------------------------------------------------------------
+
     async getFullExtraction() {
       const extraction = await this.getExtraction();
       return extraction || null;
@@ -96,11 +249,11 @@ export function createStorageService({ storage, logger = null }) {
 
       if (!extraction) return null;
 
-      const data = extraction.questions.map((q) => {
-        const answer = answers[q.question_id] || {};
+      const data = extraction.questions.map((question) => {
+        const answer = answers[question.question_id] || {};
         return {
-          question_id: q.question_id,
-          question: q.question,
+          question_id: question.question_id,
+          question: question.question,
           answer_text: answer.answer_text || "",
           answer_option_id:
             answer.answer_option_ids?.length === 1
@@ -111,7 +264,7 @@ export function createStorageService({ storage, logger = null }) {
 
       return {
         submit_button_id: extraction.submit_button_id,
-        data: data,
+        data,
       };
     },
   };

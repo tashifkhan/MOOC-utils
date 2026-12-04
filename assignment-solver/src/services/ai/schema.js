@@ -1,5 +1,7 @@
 /**
- * @fileoverview Gemini API response schema definition
+ * @fileoverview JSON schemas for assignment extraction and solving.
+ * Sent natively to Gemini/Anthropic/OpenAI and embedded in the prompt for
+ * providers that only support JSON mode.
  */
 
 export const EXTRACTION_WITH_ANSWERS_SCHEMA = {
@@ -85,6 +87,7 @@ export const EXTRACTION_ONLY_SCHEMA = {
         not_all_attempt_submit: { type: "string" },
         not_all_attempt_cancel: { type: "string" },
         no_attempt_ok: { type: "string" },
+        cant_confirm: { type: "string" },
       },
     },
     questions: {

@@ -9,11 +9,9 @@ import { createRuntimeAdapter } from "../platform/runtime.js";
 import { createTabsAdapter } from "../platform/tabs.js";
 import { createScriptingAdapter } from "../platform/scripting.js";
 import { createPanelAdapter } from "../platform/panel.js";
-import { createGeminiService } from "../services/gemini/index.js";
 import { createScreenshotService } from "./screenshot.js";
 import { createExtractionHandler } from "./handlers/extraction.js";
 import { createScreenshotHandler } from "./handlers/screenshot.js";
-import { createGeminiHandler } from "./handlers/gemini.js";
 import { createAnswerHandler } from "./handlers/answers.js";
 import { createPageInfoHandler } from "./handlers/pageinfo.js";
 import { createMessageRouter } from "./router.js";
@@ -30,11 +28,6 @@ const panelAdapter = createPanelAdapter({ logger });
 logger.log("Initializing background service worker");
 
 // Initialize services
-const geminiService = createGeminiService({
-  runtime: runtimeAdapter,
-  logger,
-});
-
 const screenshotService = createScreenshotService({
   tabs: tabsAdapter,
   scripting: scriptingAdapter,
@@ -62,13 +55,9 @@ const handlers = {
     screenshotService,
     logger,
   }),
-  [MESSAGE_TYPES.GEMINI_REQUEST]: createGeminiHandler({
-    geminiService,
-    logger,
-  }),
-  [MESSAGE_TYPES.GEMINI_DEBUG]: async (message, sender, sendResponse) => {
+  [MESSAGE_TYPES.AI_DEBUG]: async (message, sender, sendResponse) => {
     const stage = message?.stage || "unknown";
-    logger.log(`[Gemini][${stage}]`, message?.payload);
+    logger.log(`[AI][${stage}]`, message?.payload);
 
     // Use provided tabId, sender tab, or fall back to active tab
     let tabId = message?.tabId || sender?.tab?.id;
@@ -87,12 +76,12 @@ const handlers = {
     if (tabId) {
       tabsAdapter
         .sendMessage(tabId, {
-          type: MESSAGE_TYPES.GEMINI_DEBUG,
+          type: MESSAGE_TYPES.AI_DEBUG,
           stage: stage,
           payload: message?.payload,
         })
         .catch((error) => {
-          logger.log(`Gemini debug relay failed: ${error.message}`);
+          logger.log(`AI debug relay failed: ${error.message}`);
         });
     } else {
       logger.log("No tab ID available for debug relay");
