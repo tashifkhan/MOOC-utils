@@ -1,6 +1,6 @@
 {
   "name": "nptel-assignment-solver",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "AI-powered assignment solver for NPTEL courses with any models.dev provider",
   "type": "module",
   "scripts": {
